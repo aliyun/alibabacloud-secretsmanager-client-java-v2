@@ -52,7 +52,7 @@
 
 	- export credentials\_type=ack\_oidc\_jwt
 	- export aap\_arn=\<aap arn>
-	- export token\_path=\<oidc token file path>
+	- export token\_path=\<oidc token file path> (可选，默认 /var/run/secrets/kubernetes.io/serviceaccount/token)
 	- export cache\_client\_region\_id=[{"regionId":"\<your region id>"}]
 ```
 提示:
