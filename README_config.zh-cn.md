@@ -67,8 +67,8 @@ cache_client_region_id=[{"regionId":"<regionId>"}]
 credentials_type=ack_oidc_jwt
 # AAP ARN
 aap_arn=<aap arn>
-# OIDC令牌文件路径
-token_path=<oidc token file path>
+# OIDC令牌文件路径（可选，默认 /var/run/secrets/kubernetes.io/serviceaccount/token）
+# token_path=<oidc token file path>
 # 关联的KMS服务地域
 cache_client_region_id=[{"regionId":"<regionId>"}]
 # 访问KMS实例网关时，使用如下配置

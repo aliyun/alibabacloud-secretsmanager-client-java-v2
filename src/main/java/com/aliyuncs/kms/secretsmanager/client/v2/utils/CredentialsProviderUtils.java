@@ -181,9 +181,6 @@ public class CredentialsProviderUtils {
                 if (StringUtils.isEmpty(authConfig.getAapArn())) {
                     throw new IllegalArgumentException(String.format(CacheClientConstant.CHECK_PARAM_ERROR_MESSAGE, sourceTypeName, CacheClientConstant.VARIABLE_AAP_ARN_KEY));
                 }
-                if (StringUtils.isEmpty(authConfig.getTokenPath())) {
-                    throw new IllegalArgumentException(String.format(CacheClientConstant.CHECK_PARAM_ERROR_MESSAGE, sourceTypeName, CacheClientConstant.VARIABLE_TOKEN_PATH_KEY));
-                }
                 break;
             case CacheClientConstant.VARIABLE_CREDENTIALS_TYPE_ECS:
                 if (StringUtils.isEmpty(authConfig.getAapArn())) {

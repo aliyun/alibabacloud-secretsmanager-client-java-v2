@@ -8,10 +8,13 @@ import com.aliyuncs.kms.secretsmanager.client.v2.model.SecretInfo;
 import com.aliyuncs.kms.secretsmanager.client.v2.utils.AES256Utils;
 import com.aliyuncs.kms.secretsmanager.client.v2.utils.ArrayUtils;
 import com.aliyuncs.kms.secretsmanager.client.v2.utils.CacheClientConstant;
+import com.aliyuncs.kms.secretsmanager.client.v2.utils.CommonLogger;
 import com.aliyuncs.kms.secretsmanager.client.v2.utils.JsonIOUtils;
+import com.aliyuncs.kms.secretsmanager.client.v2.utils.JsonIOUtils.JsonReadException;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -22,6 +25,11 @@ import java.util.concurrent.ConcurrentHashMap;
 public class FileCacheSecretStoreStrategy implements CacheSecretStoreStrategy {
 
     private final static String JSON_FILE_NAME_PREFIX = "stage_";
+    /**
+     * 缓存文件格式版本后缀。新文件名带版本后缀（如 {@code stage_acs_current_v002.json}），
+     * 旧文件 {@code stage_<stage>.json} 不读不删，保证降级可回迁。
+     */
+    private final static String JSON_FILE_NAME_VERSION_SUFFIX = "_v" + AES256Utils.AES_256_GCM_MODE_KEY;
     private final static String JSON_FILE_NAME_SUFFIX = ".json";
 
     /**
@@ -70,7 +78,7 @@ public class FileCacheSecretStoreStrategy implements CacheSecretStoreStrategy {
         SecretInfo secretInfo = fileCacheSecretInfo.getSecretInfo();
         String secretValue = secretInfo.getSecretValue();
         secretInfo.setSecretValue(encryptSecretVale(secretValue, generateRandomKey()));
-        String fileName = (JSON_FILE_NAME_PREFIX + cacheSecretInfo.getStage() + JSON_FILE_NAME_SUFFIX).toLowerCase();
+        String fileName = cacheFileName(cacheSecretInfo.getStage());
         String cacheSecretPath = this.cacheSecretPath + File.separatorChar + secretInfo.getSecretName();
         if (JsonIOUtils.exists(cacheSecretPath, fileName)) {
             JsonIOUtils.delete(cacheSecretPath, fileName);
@@ -89,32 +97,80 @@ public class FileCacheSecretStoreStrategy implements CacheSecretStoreStrategy {
         if (memoryCacheSecretInfo != null) {
             return memoryCacheSecretInfo;
         }
-        String fileName = (JSON_FILE_NAME_PREFIX + CacheClientConstant.STAGE_ACS_CURRENT + JSON_FILE_NAME_SUFFIX).toLowerCase();
+        String fileName = cacheFileName(CacheClientConstant.STAGE_ACS_CURRENT);
         String cacheSecretPath = this.cacheSecretPath + File.separatorChar + secretName;
-        CacheSecretInfo cacheSecretInfo = JsonIOUtils.readObject(cacheSecretPath, fileName, CacheSecretInfo.class);
-        if (cacheSecretInfo != null) {
-            SecretInfo secretInfo = cacheSecretInfo.getSecretInfo();
-            secretInfo.setSecretValue(decryptSecretVale(secretInfo.getSecretValue()));
-            cacheSecretInfoMap.put(secretInfo.getSecretName(), cacheSecretInfo);
+        CacheSecretInfo cacheSecretInfo = null;
+        try {
+            cacheSecretInfo = JsonIOUtils.readObject(cacheSecretPath, fileName, CacheSecretInfo.class);
+            if (cacheSecretInfo != null) {
+                SecretInfo secretInfo = cacheSecretInfo.getSecretInfo();
+                if (secretInfo == null || secretInfo.getSecretName() == null) {
+                    throw new IllegalArgumentException("cache missing secretInfo or secretName");
+                }
+                secretInfo.setSecretValue(decryptSecretVale(secretInfo.getSecretValue()));
+            }
+        } catch (CacheSecretException | IllegalArgumentException e) {
+            discardInvalidCache(secretName, cacheSecretPath, fileName, e);
+            return null;
+        } catch (JsonReadException e) {
+            if (e.isIoFailure()) {
+                warnCache(secretName, "cache read failed, keep file and refetch", e);
+                return null;
+            }
+            discardInvalidCache(secretName, cacheSecretPath, fileName, e);
+            return null;
+        } catch (RuntimeException e) {
+            discardInvalidCache(secretName, cacheSecretPath, fileName, e);
+            return null;
         }
+        if (cacheSecretInfo == null) {
+            return null;
+        }
+        cacheSecretInfoMap.put(cacheSecretInfo.getSecretInfo().getSecretName(), cacheSecretInfo);
         return cacheSecretInfo;
+    }
+
+    private static String cacheFileName(String stage) {
+        return (JSON_FILE_NAME_PREFIX + stage + JSON_FILE_NAME_VERSION_SUFFIX + JSON_FILE_NAME_SUFFIX).toLowerCase();
     }
 
     private String encryptSecretVale(String secretValue, byte[] key) throws CacheSecretException {
         byte[] iv = new byte[CacheClientConstant.IV_LENGTH];
         SecureRandom secureRandom = new SecureRandom();
         secureRandom.nextBytes(iv);
-        byte[] bytes = ArrayUtils.concatAll(AES256Utils.AES_256_CBC_MODE_KEY.getBytes(), key, iv, AES256Utils.encrypt(AES256Utils.AES_256_CBC_MODE_KEY, secretValue.getBytes(), key, iv, salt));
+        byte[] modeKeyBytes = AES256Utils.AES_256_GCM_MODE_KEY.getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = ArrayUtils.concatAll(modeKeyBytes, key, iv,
+                AES256Utils.encrypt(AES256Utils.AES_256_GCM_MODE_KEY, secretValue.getBytes(StandardCharsets.UTF_8), key, iv, salt));
         return Base64.getEncoder().encodeToString(bytes);
     }
 
     private String decryptSecretVale(String secretValue) throws CacheSecretException {
         byte[] decodeBytes = Base64.getDecoder().decode(secretValue);
-        byte[] modeKeyBytes = Arrays.copyOfRange(decodeBytes, 0, AES256Utils.AES_256_CBC_MODE_KEY.getBytes().length);
-        byte[] keyBytes = Arrays.copyOfRange(decodeBytes, AES256Utils.AES_256_CBC_MODE_KEY.getBytes().length, AES256Utils.AES_256_CBC_MODE_KEY.getBytes().length + CacheClientConstant.RANDOM_KEY_LENGTH);
-        byte[] ivBytes = Arrays.copyOfRange(decodeBytes, AES256Utils.AES_256_CBC_MODE_KEY.getBytes().length + CacheClientConstant.RANDOM_KEY_LENGTH, AES256Utils.AES_256_CBC_MODE_KEY.getBytes().length + CacheClientConstant.RANDOM_KEY_LENGTH + CacheClientConstant.IV_LENGTH);
-        byte[] secretBytes = Arrays.copyOfRange(decodeBytes, AES256Utils.AES_256_CBC_MODE_KEY.getBytes().length + CacheClientConstant.RANDOM_KEY_LENGTH + CacheClientConstant.IV_LENGTH, decodeBytes.length);
-        return AES256Utils.decrypt(new String(modeKeyBytes), secretBytes, keyBytes, ivBytes, salt);
+        byte[] modeKeyBytes = AES256Utils.AES_256_GCM_MODE_KEY.getBytes(StandardCharsets.UTF_8);
+        int offset = 0;
+        String mode = new String(Arrays.copyOfRange(decodeBytes, offset, offset + modeKeyBytes.length), StandardCharsets.UTF_8);
+        offset += modeKeyBytes.length;
+        if (!AES256Utils.AES_256_GCM_MODE_KEY.equals(mode)) {
+            throw new CacheSecretException("unsupported cache format");
+        }
+        byte[] keyBytes = Arrays.copyOfRange(decodeBytes, offset, offset + CacheClientConstant.RANDOM_KEY_LENGTH);
+        offset += CacheClientConstant.RANDOM_KEY_LENGTH;
+        byte[] ivBytes = Arrays.copyOfRange(decodeBytes, offset, offset + CacheClientConstant.IV_LENGTH);
+        offset += CacheClientConstant.IV_LENGTH;
+        byte[] secretBytes = Arrays.copyOfRange(decodeBytes, offset, decodeBytes.length);
+        return AES256Utils.decrypt(mode, secretBytes, keyBytes, ivBytes, salt);
+    }
+
+    private void discardInvalidCache(String secretName, String cacheSecretPath, String fileName, Exception e) {
+        warnCache(secretName, "discard invalid cache", e);
+        JsonIOUtils.delete(cacheSecretPath, fileName);
+    }
+
+    private static void warnCache(String secretName, String action, Exception e) {
+        if (CommonLogger.isRegistered(CacheClientConstant.MODE_NAME)) {
+            CommonLogger.getCommonLogger(CacheClientConstant.MODE_NAME)
+                    .warnf("action:getCacheSecretInfo, {} for secret[{}]: {}", action, secretName, e.getMessage());
+        }
     }
 
     private byte[] generateRandomKey() {
