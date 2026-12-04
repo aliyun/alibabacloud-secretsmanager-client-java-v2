@@ -10,7 +10,7 @@ public interface CacheClientConstant {
     /**
      * 项目版本
      */
-    String PROJECT_VERSION = "2.0.2";
+    String PROJECT_VERSION = "2.0.3";
 
     /**
      * Secrets Manager Client Java V2的User Agent
@@ -38,9 +38,9 @@ public interface CacheClientConstant {
     int RANDOM_KEY_LENGTH = 32;
 
     /**
-     * 随机IV字节长度
+     * 随机IV字节长度（GCM 标准 12 字节）
      */
-    int IV_LENGTH = 16;
+    int IV_LENGTH = 12;
 
     /**
      * 默认最大重试次数

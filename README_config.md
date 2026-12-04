@@ -67,8 +67,8 @@ cache_client_region_id=[{"regionId":"<regionId>"}]
 credentials_type=ack_oidc_jwt
 # AAP ARN
 aap_arn=<aap arn>
-# OIDC token file path
-token_path=<oidc token file path>
+# OIDC token file path (optional; defaults to /var/run/secrets/kubernetes.io/serviceaccount/token)
+# token_path=<oidc token file path>
 # the region information
 cache_client_region_id=[{"regionId":"<regionId>"}]
 # When accessing KMS instance gateway, use the following configuration

@@ -9,6 +9,11 @@ import java.nio.ByteBuffer;
 public class SecretInfo implements Serializable, Cloneable {
 
     /**
+     * 固定为 2.0.2 的默认 UID，兼容旧序列化流
+     */
+    private static final long serialVersionUID = 182379280405454824L;
+
+    /**
      * 凭据名称
      */
     private String secretName;
@@ -24,9 +29,9 @@ public class SecretInfo implements Serializable, Cloneable {
     private String secretValue;
 
     /**
-     * 凭据字节缓冲值
+     * 凭据字节缓冲值（派生值；transient 让 Gson 跳过，避免 JDK 16+ 反射 ByteBuffer 内部字段报错）
      */
-    private ByteBuffer secretValueByteBuffer;
+    private transient ByteBuffer secretValueByteBuffer;
 
     /**
      * 凭据数据类型

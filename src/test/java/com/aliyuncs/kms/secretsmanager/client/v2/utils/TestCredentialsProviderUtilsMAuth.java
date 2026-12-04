@@ -158,17 +158,16 @@ public class TestCredentialsProviderUtilsMAuth {
     }
 
     @Test
-    public void testInitMAuthConfig_ACKOidcJwt_MissingTokenPath() {
+    public void testInitMAuthConfig_ACKOidcJwt_TokenPathOptional() {
         Map<String, String> map = new HashMap<String, String>();
         map.put(CacheClientConstant.VARIABLE_CREDENTIALS_TYPE_KEY, CacheClientConstant.VARIABLE_CREDENTIALS_TYPE_ACK);
         map.put(CacheClientConstant.VARIABLE_AAP_ARN_KEY, "arn:test:aap");
 
-        try {
-            CredentialsProviderUtils.initMAuthConfig(map, CacheClientConstant.SOURCE_TYPE_CONFIG);
-            fail("Expected IllegalArgumentException");
-        } catch (IllegalArgumentException e) {
-            assertTrue(e.getMessage().contains(CacheClientConstant.VARIABLE_TOKEN_PATH_KEY));
-        }
+        AuthConfig config = CredentialsProviderUtils.initMAuthConfig(map, CacheClientConstant.SOURCE_TYPE_CONFIG);
+        assertNotNull(config);
+        assertEquals(AuthConfig.ACK_OIDC_JWT, config.getAuthMethod());
+        assertEquals("arn:test:aap", config.getAapArn());
+        assertNull(config.getTokenPath());
     }
 
     @Test

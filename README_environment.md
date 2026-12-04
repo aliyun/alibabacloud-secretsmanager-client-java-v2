@@ -53,7 +53,7 @@ tips:
 
 	- export credentials_type=ack_oidc_jwt
 	- export aap_arn=\<aap arn>
-	- export token_path=\<oidc token file path>
+	- export token_path=\<oidc token file path>  # optional; defaults to /var/run/secrets/kubernetes.io/serviceaccount/token
 	- export cache_client_region_id=[{"regionId":"\<your region id>"}]
 ```
 tips:

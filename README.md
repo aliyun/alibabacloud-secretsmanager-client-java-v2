@@ -37,7 +37,7 @@ The recommended way to use the Alibaba Cloud Secrets Manager Client V2 for Java 
 <dependency>
     <groupId>com.aliyun</groupId>
     <artifactId>alibabacloud-secretsmanager-client-v2</artifactId>
-    <version>2.0.2</version>
+    <version>2.0.3</version>
 </dependency>
 ```
 
